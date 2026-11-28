@@ -58,6 +58,22 @@ BUILDING_UNIT_COSTS = {
     "V-A": 42350,
 }
 
+# İş deneyimi hesaplama ekranında kullanılacak daha geniş güncel yapı sınıfı listesi.
+# I-A, I-B ve II-A sınıfları 2026 Yapı Yaklaşık Birim Maliyetleri Tebliği'nden eklenmiştir.
+EXPERIENCE_BUILDING_CLASSES = {
+    "I-A": "Basit tarım/hayvancılık yapıları, çardak-gölgelik, ihata duvarı, plastik sera",
+    "I-B": "Basit padok/ağıl, cam veya sert plastik sera, depo amaçlı kayadan oyma ve yardımcı yapılar",
+    "II-A": "Deniz iskeleleri, genel amaçlı depolar, hayvan barınakları ve tarımsal endüstri yapıları",
+    **BUILDING_CLASSES,
+}
+
+EXPERIENCE_UNIT_COSTS = {
+    "I-A": 2600,
+    "I-B": 3900,
+    "II-A": 8100,
+    **BUILDING_UNIT_COSTS,
+}
+
 
 # ---------------------------------------------------------
 # SÖZLEŞME TARİHİNE GÖRE İŞ DENEYİMİ GÜNCELLEME
@@ -91,20 +107,24 @@ YI_UFE_FALLBACK = {
 
 # Sözleşme dönemindeki yapı yaklaşık birim maliyetleri.
 # 2025-2026 yeni sınıflandırma; önceki yıllarda eşdeğer yapı grupları kullanılır.
-CONTRACT_COST_2026 = BUILDING_UNIT_COSTS.copy()
+CONTRACT_COST_2026 = EXPERIENCE_UNIT_COSTS.copy()
 CONTRACT_COST_2025 = {
+    "I-A": 2100, "I-B": 3050, "II-A": 6600,
     "II-B": 10200, "II-C": 12400, "III-A": 17100, "III-B": 18200,
     "III-C": 19150, "IV-A": 21500, "IV-B": 27500, "IV-C": 32600, "V-A": 34400,
 }
 CONTRACT_COST_2024 = {
+    "I-A": 1450, "I-B": 2100, "II-A": 3500,
     "II-B": 5250, "II-C": 7750, "III-A": 12250, "III-B": 14400,
     "III-C": 15300, "IV-A": 18700, "IV-B": 21300,
 }
 CONTRACT_COST_2023_1 = {
+    "I-A": 865, "I-B": 1320, "II-A": 2195,
     "II-B": 3200, "II-C": 3575, "III-A": 4600, "III-B": 6350,
     "III-C": 6825, "IV-A": 8825, "IV-B": 10650, "V-A": 10650,
 }
 CONTRACT_COST_2023_2 = {
+    "I-A": 1050, "I-B": 1550, "II-A": 2600,
     "II-B": 3800, "II-C": 5350, "III-A": 7500, "III-B": 9000,
     "III-C": 10200, "IV-A": 12450, "IV-B": 13800, "V-A": 13800,
 }
@@ -695,7 +715,7 @@ def create_experience_pdf(
                 Paragraph(str(row.get("ada_parsel", "")), table_ada_style),
                 fmt_pdf_m2(row.get("area", 0)),
                 str(row.get("class", "")),
-                f"{int(row.get('unit_cost', BUILDING_UNIT_COSTS.get(row.get('class'), 0))):,}".replace(",", "."),
+                f"{int(row.get('unit_cost', EXPERIENCE_UNIT_COSTS.get(row.get('class'), 0))):,}".replace(",", "."),
                 fmt_tl(row.get("amount_90", row.get("amount", 0))).replace(" ₺", " TL"),
                 (fmt_tl(row.get("amount_auto")).replace(" ₺", " TL") if row.get("amount_auto") is not None else "-"),
             ])
@@ -1709,12 +1729,12 @@ elif st.session_state.page == "experience":
                     )
                 with col_class:
                     bclass = st.selectbox(
-                        "GÜNCEL İNŞAAT SINIFI", list(BUILDING_UNIT_COSTS.keys()),
-                        format_func=lambda x: f"{x} — {BUILDING_CLASSES[x]}",
-                        index=list(BUILDING_UNIT_COSTS.keys()).index("III-B"),
+                        "GÜNCEL İNŞAAT SINIFI", list(EXPERIENCE_UNIT_COSTS.keys()),
+                        format_func=lambda x: f"{x} — {EXPERIENCE_BUILDING_CLASSES[x]}",
+                        index=list(EXPERIENCE_UNIT_COSTS.keys()).index("III-B"),
                         key=f"exp5_class_{i}_{j}",
                     )
-                current_cost = BUILDING_UNIT_COSTS[bclass]
+                current_cost = EXPERIENCE_UNIT_COSTS[bclass]
                 with col_current:
                     st.markdown("**2026 m² MALİYETİ**")
                     st.markdown(
@@ -1953,11 +1973,11 @@ elif st.session_state.page == "experience":
                 area = st.number_input("İNŞAAT ALANI (m²)", min_value=0.0, step=0.01, value=0.0, format="%.2f", key=f"exp15_area_{j}")
             with col_class:
                 bclass = st.selectbox(
-                    "GÜNCEL İNŞAAT SINIFI", list(BUILDING_UNIT_COSTS.keys()),
-                    format_func=lambda x: f"{x} — {BUILDING_CLASSES[x]}",
-                    index=list(BUILDING_UNIT_COSTS.keys()).index("III-B"), key=f"exp15_class_{j}",
+                    "GÜNCEL İNŞAAT SINIFI", list(EXPERIENCE_UNIT_COSTS.keys()),
+                    format_func=lambda x: f"{x} — {EXPERIENCE_BUILDING_CLASSES[x]}",
+                    index=list(EXPERIENCE_UNIT_COSTS.keys()).index("III-B"), key=f"exp15_class_{j}",
                 )
-            current_cost = BUILDING_UNIT_COSTS[bclass]
+            current_cost = EXPERIENCE_UNIT_COSTS[bclass]
             with col_current:
                 st.markdown("**2026 m² MALİYETİ**")
                 st.markdown(f"<div style='padding:.55rem .5rem;border:1px solid #d9dee8;border-radius:10px;background:#f7f9fc;font-weight:800;text-align:center;'>{fmt_tl(current_cost).replace(',00 ₺',' TL')}</div>", unsafe_allow_html=True)
