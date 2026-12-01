@@ -312,6 +312,34 @@ def get_yiufe_index(d, series, live):
     source = "TCMB EVDS" if key in live else "Yerleşik veri"
     return value, source
 
+def latest_available_yiufe_month(target_month, series, live):
+    """
+    Hedef ay henüz yayımlanmamışsa, hedef aydan önceki en son yayımlanmış
+    Yİ-ÜFE ayını döndürür. Dönüş: (kullanılan_ay, değer, kaynak, exact_match)
+    """
+    target_key = month_key(target_month)
+    if series.get(target_key) is not None:
+        value, source = get_yiufe_index(target_month, series, live)
+        return target_month, value, source, True
+
+    candidates = []
+    for key, value in series.items():
+        if value is None:
+            continue
+        try:
+            y, m = map(int, key.split("-"))
+            d = date(y, m, 1)
+        except Exception:
+            continue
+        if d <= date(target_month.year, target_month.month, 1):
+            candidates.append((d, value, "TCMB EVDS" if key in live else "Yerleşik veri"))
+
+    if not candidates:
+        return target_month, None, "Veri yok", False
+
+    used_month, value, source = max(candidates, key=lambda x: x[0])
+    return used_month, value, source, False
+
 def historical_contract_cost(contract_date, building_class):
     """Sözleşme tarihinde geçerli/eşdeğer m² maliyetini ve dönem etiketini döndürür."""
     y = contract_date.year
@@ -365,10 +393,19 @@ def date_based_block_calculation(area, current_cost, contract_cost, contract_dat
     """%90-%130 sınırları içinde sözleşme tarihine göre güncellenmiş blok iş deneyimini hesaplar."""
     if not area or area <= 0 or not contract_cost or contract_cost <= 0:
         return None
+
     base_month = previous_month(contract_date)
-    target_month = previous_month(application_date)
+    requested_target_month = previous_month(application_date)
+
+    # Sözleşme öncesi ay geçmiş veri olduğu için kesin ay aranır.
     base_index, base_source = get_yiufe_index(base_month, yiufe_series, yiufe_live)
-    target_index, target_source = get_yiufe_index(target_month, yiufe_series, yiufe_live)
+
+    # Başvurudan önceki ay henüz yayımlanmamış olabilir.
+    # Bu durumda en son yayımlanmış resmi ay geçici olarak kullanılır.
+    target_month, target_index, target_source, target_exact = latest_available_yiufe_month(
+        requested_target_month, yiufe_series, yiufe_live
+    )
+
     if not base_index or not target_index:
         return None
 
@@ -397,6 +434,8 @@ def date_based_block_calculation(area, current_cost, contract_cost, contract_dat
         "reason": reason,
         "base_month": base_month,
         "target_month": target_month,
+        "requested_target_month": requested_target_month,
+        "target_exact": target_exact,
         "base_index": base_index,
         "target_index": target_index,
         "base_source": base_source,
@@ -1688,20 +1727,28 @@ elif st.session_state.page == "experience":
         value=date.today(),
         min_value=date(2011, 2, 1),
         key="experience_application_date",
-        help="Yİ-ÜFE hesabında başvuru tarihinden bir önceki ay esas alınır.",
+        help="Yİ-ÜFE hesabında başvurudan önceki ay hedeflenir. O ay henüz yayımlanmamışsa son yayımlanan ay geçici hesapta kullanılır.",
     )
     yiufe_series, yiufe_live, evds_key_present = get_yiufe_series()
-    target_month = previous_month(application_date)
-    target_index, target_source = get_yiufe_index(target_month, yiufe_series, yiufe_live)
+    requested_target_month = previous_month(application_date)
+    used_target_month, target_index, target_source, target_exact = latest_available_yiufe_month(
+        requested_target_month, yiufe_series, yiufe_live
+    )
 
-    if target_index:
+    if target_index and target_exact:
         st.caption(
-            f"📈 Yİ-ÜFE hedef ayı: **{month_label(target_month)}** — "
+            f"📈 Yİ-ÜFE hedef ayı: **{month_label(used_target_month)}** — "
             f"**{target_index:,.2f}** ({target_source})"
         )
-    else:
+    elif target_index:
         st.warning(
-            f"{month_label(target_month)} Yİ-ÜFE verisi bulunamadı. "
+            f"⚠️ **{month_label(requested_target_month)} Yİ-ÜFE henüz yayımlanmamış / erişilememiş.** "
+            f"Geçici hesapta son yayımlanan **{month_label(used_target_month)} = {target_index:,.2f}** "
+            f"({target_source}) kullanılıyor. Yeni veri yayımlandığında uygulama otomatik güncellenecek."
+        )
+    else:
+        st.error(
+            f"{month_label(requested_target_month)} ve önceki aylara ait kullanılabilir Yİ-ÜFE verisi bulunamadı. "
             "Sözleşme tarihine göre otomatik sonuç hesaplanamayacak."
         )
 
@@ -1848,12 +1895,17 @@ elif st.session_state.page == "experience":
                     if auto_calc:
                         block_auto = auto_calc["amount"]
                         gross_auto += block_auto
+                        provisional_text = (
+                            f" | ⚠️ Hedef {month_label(auto_calc['requested_target_month'])}, "
+                            f"son yayımlanan {month_label(auto_calc['target_month'])} kullanıldı"
+                            if not auto_calc.get("target_exact", True) else ""
+                        )
                         st.caption(
                             f"📌 {month_label(auto_calc['base_month'])} {auto_calc['base_index']:,.2f} → "
                             f"{month_label(auto_calc['target_month'])} {auto_calc['target_index']:,.2f} | "
                             f"Yİ-ÜFE: {auto_calc['yiufe_coeff']:.4f} | Alt: {auto_calc['lower_coeff']:.4f} | "
                             f"Üst: {auto_calc['upper_coeff']:.4f} | Uygulanan: {auto_calc['applied_coeff']:.4f} — "
-                            f"**{auto_calc['reason']}**"
+                            f"**{auto_calc['reason']}**{provisional_text}"
                         )
                     else:
                         block_auto = None
@@ -2079,9 +2131,15 @@ elif st.session_state.page == "experience":
                 if auto_calc:
                     bauto = auto_calc["amount"]
                     gross_auto += bauto
+                    provisional_text = (
+                        f" | ⚠️ Hedef {month_label(auto_calc['requested_target_month'])}, "
+                        f"son yayımlanan {month_label(auto_calc['target_month'])} kullanıldı"
+                        if not auto_calc.get("target_exact", True) else ""
+                    )
                     st.caption(
                         f"📌 Yİ-ÜFE {auto_calc['yiufe_coeff']:.4f} | Alt {auto_calc['lower_coeff']:.4f} | "
-                        f"Üst {auto_calc['upper_coeff']:.4f} | Uygulanan {auto_calc['applied_coeff']:.4f} — **{auto_calc['reason']}**"
+                        f"Üst {auto_calc['upper_coeff']:.4f} | Uygulanan {auto_calc['applied_coeff']:.4f} — "
+                        f"**{auto_calc['reason']}**{provisional_text}"
                     )
                 else:
                     bauto = None
