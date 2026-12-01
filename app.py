@@ -143,6 +143,77 @@ CONTRACT_COST_2021 = {
     "III-C": 1920, "IV-A": 2480, "IV-B": 2970, "V-A": 2970,
 }
 
+# 2011-2020 eski yapı sınıf/grup yapısındaki yıllık yaklaşık birim maliyetler (TL/m²).
+# Kaynaklar: ilgili yılların Yapı Yaklaşık Birim Maliyetleri Tebliğleri.
+LEGACY_CONTRACT_COSTS = {
+    2011: {
+        "I-A": 80, "I-B": 137, "II-A": 216, "II-B": 297, "II-C": 343,
+        "III-A": 482, "III-B": 565, "IV-A": 625, "IV-B": 701, "IV-C": 819,
+        "V-A": 1035, "V-B": 1235, "V-C": 1415, "V-D": 1710,
+    },
+    2012: {
+        "I-A": 80, "I-B": 140, "II-A": 225, "II-B": 305, "II-C": 360,
+        "III-A": 475, "III-B": 560, "IV-A": 615, "IV-B": 695, "IV-C": 800,
+        "V-A": 1015, "V-B": 1240, "V-C": 1400, "V-D": 1690,
+    },
+    2013: {
+        "I-A": 85, "I-B": 145, "II-A": 235, "II-B": 320, "II-C": 370,
+        "III-A": 490, "III-B": 585, "IV-A": 650, "IV-B": 730, "IV-C": 840,
+        "V-A": 1040, "V-B": 1270, "V-C": 1450, "V-D": 1750,
+    },
+    2014: {
+        "I-A": 100, "I-B": 160, "II-A": 250, "II-B": 350, "II-C": 400,
+        "III-A": 550, "III-B": 650, "IV-A": 700, "IV-B": 800, "IV-C": 900,
+        "V-A": 1150, "V-B": 1400, "V-C": 1600, "V-D": 1900,
+    },
+    2015: {
+        "I-A": 110, "I-B": 170, "II-A": 270, "II-B": 370, "II-C": 430,
+        "III-A": 590, "III-B": 700, "IV-A": 750, "IV-B": 860, "IV-C": 960,
+        "V-A": 1230, "V-B": 1500, "V-C": 1710, "V-D": 2040,
+    },
+    2016: {
+        "I-A": 118, "I-B": 180, "II-A": 290, "II-B": 390, "II-C": 460,
+        "III-A": 630, "III-B": 750, "IV-A": 800, "IV-B": 920, "IV-C": 1030,
+        "V-A": 1320, "V-B": 1610, "V-C": 1835, "V-D": 2150,
+    },
+    2017: {
+        "I-A": 133, "I-B": 198, "II-A": 320, "II-B": 419, "II-C": 502,
+        "III-A": 694, "III-B": 838, "IV-A": 882, "IV-B": 1021, "IV-C": 1135,
+        "V-A": 1425, "V-B": 1764, "V-C": 2023, "V-D": 2383,
+    },
+    2018: {
+        "I-A": 153, "I-B": 228, "II-A": 369, "II-B": 483, "II-C": 578,
+        "III-A": 800, "III-B": 966, "IV-A": 1016, "IV-B": 1177, "IV-C": 1308,
+        "V-A": 1642, "V-B": 2033, "V-C": 2331, "V-D": 2746,
+    },
+    2019: {
+        "I-A": 185, "I-B": 275, "II-A": 450, "II-B": 590, "II-C": 710,
+        "III-A": 980, "III-B": 1210, "IV-A": 1270, "IV-B": 1470, "IV-C": 1630,
+        "V-A": 2010, "V-B": 2485, "V-C": 2850, "V-D": 3360,
+    },
+    2020: {
+        "I-A": 210, "I-B": 310, "II-A": 510, "II-B": 750, "II-C": 820,
+        "III-A": 1100, "III-B": 1450, "IV-A": 1550, "IV-B": 1850, "IV-C": 2000,
+        "V-A": 2400, "V-B": 2900, "V-C": 3250, "V-D": 3800,
+    },
+}
+
+# 2025 sonrası sınıf yapısını, 2024 ve öncesindeki eski gruplarla
+# mümkün olduğunca aynı yapı türü / yükseklik bandına göre eşleştirir.
+LEGACY_EQUIVALENT_CLASS = {
+    "I-A": "I-A",
+    "I-B": "I-B",
+    "II-A": "II-A",
+    "II-B": "II-B",
+    "II-C": "II-C",
+    "III-A": "III-A",
+    "III-B": "III-B",
+    "III-C": "IV-A",   # 21,5-30,5 m bandı
+    "IV-A": "IV-C",    # 30,5-51,5 m bandına en yakın eski grup
+    "IV-B": "V-A",     # 51,5 m üzeri / üst nitelik
+    "V-A": "V-A",      # yüksek nitelikli ticari yapılar
+}
+
 MONTH_NAMES_TR = {
     1:"Ocak",2:"Şubat",3:"Mart",4:"Nisan",5:"Mayıs",6:"Haziran",
     7:"Temmuz",8:"Ağustos",9:"Eylül",10:"Ekim",11:"Kasım",12:"Aralık",
@@ -264,6 +335,14 @@ def historical_contract_cost(contract_date, building_class):
         return CONTRACT_COST_2022_3.get(building_class), "2022/3 (01.07.2022 sonrası)"
     if y == 2021:
         return CONTRACT_COST_2021.get(building_class), "2021"
+
+    if 2011 <= y <= 2020:
+        old_class = LEGACY_EQUIVALENT_CLASS.get(building_class)
+        if old_class:
+            value = LEGACY_CONTRACT_COSTS.get(y, {}).get(old_class)
+            if value is not None:
+                return value, f"{y} tarifesi ({old_class} eşdeğer grup)"
+
     return None, "Otomatik tarihsel m² maliyeti bulunamadı"
 
 def synced_contract_cost_input(key_prefix, auto_cost, token):
