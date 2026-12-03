@@ -31,9 +31,20 @@ st.set_page_config(
 if hasattr(st, "fragment"):
     @st.fragment(run_every="10m")
     def _yiufe_auto_refresh():
-        # Fragment yalnızca zamanlayıcı görevi görür; her 10 dakikada
-        # tam uygulamayı yeniden çalıştırarak EVDS verisini tazeler.
-        st.rerun()
+        # Fragment ilk sayfa açılışında da bir kez çalışır.
+        # İlk çalışmada rerun YAPMA; aksi halde sonsuz yenileme döngüsü oluşur.
+        now_ts = datetime.now(ZoneInfo("Europe/Istanbul")).timestamp()
+        last_ts = st.session_state.get("_yiufe_last_auto_refresh_ts")
+
+        if last_ts is None:
+            st.session_state["_yiufe_last_auto_refresh_ts"] = now_ts
+            return
+
+        # Gerçekten yaklaşık 10 dakika geçtiyse tam uygulamayı yenile.
+        if now_ts - last_ts >= 590:
+            st.session_state["_yiufe_last_auto_refresh_ts"] = now_ts
+            st.rerun()
+
     _yiufe_auto_refresh()
 
 
@@ -266,7 +277,7 @@ def _parse_evds_month(text):
         return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}"
     return None
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=540, show_spinner=False)
 def fetch_live_yiufe(api_key):
     """TCMB EVDS'den aylık Yİ-ÜFE serisini çeker; veriyle birlikte gerçek sorgu zamanını döndürür."""
     if not api_key:
