@@ -1,6 +1,7 @@
 import streamlit as st
 from io import BytesIO
 from datetime import datetime, date, timedelta
+from zoneinfo import ZoneInfo
 import os
 import re
 import requests
@@ -21,6 +22,20 @@ st.set_page_config(
     layout="centered",
     initial_sidebar_state="collapsed",
 )
+
+# ---------------------------------------------------------
+# OTOMATİK Yİ-ÜFE YENİLEME
+# Uygulama açıkken her 10 dakikada bir tam uygulama yeniden çalıştırılır.
+# EVDS cache süresi de 10 dakika olduğundan yeni veri otomatik sorgulanır.
+# ---------------------------------------------------------
+if hasattr(st, "fragment"):
+    @st.fragment(run_every="10m")
+    def _yiufe_auto_refresh():
+        # Fragment yalnızca zamanlayıcı görevi görür; her 10 dakikada
+        # tam uygulamayı yeniden çalıştırarak EVDS verisini tazeler.
+        st.rerun()
+    _yiufe_auto_refresh()
+
 
 # ---------------------------------------------------------
 # 2026 VERİLERİ
@@ -253,9 +268,11 @@ def _parse_evds_month(text):
 
 @st.cache_data(ttl=600, show_spinner=False)
 def fetch_live_yiufe(api_key):
-    """TCMB EVDS'den aylık Yİ-ÜFE serisini çeker. Hata olursa boş sözlük döndürür."""
+    """TCMB EVDS'den aylık Yİ-ÜFE serisini çeker; veriyle birlikte gerçek sorgu zamanını döndürür."""
     if not api_key:
-        return {}
+        return {}, None
+
+    query_time = datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%d/%m/%Y - %H:%M:%S")
     end_date = date.today().strftime("%d-%m-%Y")
     path = (
         "series=TP.TUFE1YI.T1&startDate=01-01-2011&"
@@ -294,17 +311,22 @@ def fetch_live_yiufe(api_key):
                     continue
                 parsed[key] = value
             if parsed:
-                return parsed
+                return parsed, query_time
         except Exception:
             continue
-    return {}
+    return {}, query_time
 
 def get_yiufe_series():
     series = dict(YI_UFE_FALLBACK)
     api_key = _get_evds_api_key()
-    live = fetch_live_yiufe(api_key) if api_key else {}
+
+    if api_key:
+        live, last_query_time = fetch_live_yiufe(api_key)
+    else:
+        live, last_query_time = {}, None
+
     series.update(live)
-    return series, live, bool(api_key)
+    return series, live, bool(api_key), last_query_time
 
 def get_yiufe_index(d, series, live):
     key = month_key(d)
@@ -1729,7 +1751,7 @@ elif st.session_state.page == "experience":
         key="experience_application_date",
         help="Yİ-ÜFE hesabında başvurudan önceki ay hedeflenir. O ay henüz yayımlanmamışsa son yayımlanan ay geçici hesapta kullanılır.",
     )
-    yiufe_series, yiufe_live, evds_key_present = get_yiufe_series()
+    yiufe_series, yiufe_live, evds_key_present, last_evds_query_time = get_yiufe_series()
     requested_target_month = previous_month(application_date)
     used_target_month, target_index, target_source, target_exact = latest_available_yiufe_month(
         requested_target_month, yiufe_series, yiufe_live
@@ -1741,10 +1763,16 @@ elif st.session_state.page == "experience":
             f"**{target_index:,.2f}** ({target_source})"
         )
     elif target_index:
+        query_line = (
+            f"\n\n**Son sorgulama:** {last_evds_query_time}"
+            if last_evds_query_time
+            else "\n\n**Son sorgulama:** EVDS bağlantısı kurulamadı / API anahtarı bulunamadı."
+        )
         st.warning(
             f"⚠️ **{month_label(requested_target_month)} Yİ-ÜFE henüz yayımlanmamış / erişilememiş.** "
             f"Geçici hesapta son yayımlanan **{month_label(used_target_month)} = {target_index:,.2f}** "
             f"({target_source}) kullanılıyor. Yeni veri yayımlandığında uygulama otomatik güncellenecek."
+            f"{query_line}"
         )
     else:
         st.error(
