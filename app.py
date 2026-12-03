@@ -251,7 +251,7 @@ def _parse_evds_month(text):
         return f"{int(m.group(1)):04d}-{int(m.group(2)):02d}"
     return None
 
-@st.cache_data(ttl=21600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def fetch_live_yiufe(api_key):
     """TCMB EVDS'den aylık Yİ-ÜFE serisini çeker. Hata olursa boş sözlük döndürür."""
     if not api_key:
